@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Slingshot: Tactical Aerial Edition</title>
+    <style>
+        :root {
+            --primary: #ff6600;
+            --primary-dark: #cc5200;
+            --bg-dark: #0f1b2e;
+            --text-light: #ffffff;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-light);
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #menu, .overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            z-index: 1000;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .overlay {
+            background: rgba(15, 27, 46, 0.92);
+            display: none;
+            backdrop-filter: blur(5px);
+        }
+
+        #roundClearOverlay {
+            background: rgba(24, 43, 73, 0.85);
+            pointer-events: none;
+            display: none;
+            z-index: 999;
+        }
+
+        h1 {
+            font-size: 4.5rem;
+            margin: 0 0 10px 0;
+            text-shadow: 0 6px 0 #000, 0 0 30px rgba(255, 204, 0, 0.6);
+            color: #ffcc00;
+            letter-spacing: 2px;
+        }
+
+        h2 { font-size: 3.5rem; margin: 0 0 20px 0; color: #fff; text-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+
+        .instructions {
+            max-width: 530px;
+            font-size: 1.1rem;
+            line-height: 1.5;
+            background: rgba(0,0,0,0.3);
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 25px;
+            border: 1px solid rgba(255,255,255,0.1);
+            text-align: left;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        button {
+            padding: 15px 35px;
+            font-size: 1.3rem;
+            font-weight: bold;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 var(--primary-dark), 0 15px 20px rgba(0,0,0,0.4);
+            transition: all 0.1s ease;
+            margin: 5px;
+            text-transform: uppercase;
+        }
+
+        button:active {
+            transform: translateY(6px);
+            box-shadow: 0 0 0 var(--primary-dark), 0 5px 10px rgba(0,0,0,0.4);
+        }
+
+        button.easy { background: #2ecc71; box-shadow: 0 6px 0 #27ae60; }
+        button.medium { background: #e67e22; box-shadow: 0 6px 0 #d35400; }
+        button.hard { background: #e74c3c; box-shadow: 0 6px 0 #c0392b; }
+
+        button.small {
+            padding: 8px 20px;
+            font-size: 1rem;
+            box-shadow: 0 4px 0 var(--primary-dark);
+        }
+        button.small:active { transform: translateY(4px); box-shadow: none; }
+
+        #hud {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+            font-size: 1.4rem;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .hud-panel {
+            background: rgba(0, 0, 0, 0.4);
+            padding: 8px 20px;
+            border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .hud-controls { pointer-events: auto; }
+        .target-hl { color: #ffcc00; font-size: 1.7rem; }
+        .current-hl { color: #00ffcc; font-size: 1.7rem; }
+
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+    </style>
+</head>
+<body>
+
+<audio id="bgm" loop src="Orchestronika - Show Yourself (freetouse.com).mp3" type="audio/mpeg"></audio>
+
+<div id="menu">
+    <h1>🏹 Math Slingshot</h1>
+    <div class="instructions">
+        🎯 <strong>Core Rules:</strong><br>
+        • Use the slightshot to hit the correct blocks <strong>1 block</strong>. Calculate before you shoot!<br>
+        • Exceeding target or total block vaporization equals immediate <strong>Game Over</strong>.
+    </div>
+    <h3 style="margin-bottom: 10px; color: #ffcc00;">Select Difficulty to Start:</h3>
+    <div class="btn-group">
+        <button class="easy" onclick="startGame('easy')">🟢 Easy (10 Shots)</button>
+        <button class="medium" onclick="startGame('medium')">🟡 Medium (6 Shots)</button>
+        <button class="hard" onclick="startGame('hard')">🔴 Hard (4 Shots)</button>
+    </div>
+</div>
+
+<div id="hud" style="display:none;">
+    <div class="hud-panel">🎯 Target: <span id="target" class="target-hl">0</span></div>
+    <div class="hud-panel">➕ Current: <span id="current" class="current-hl">0</span></div>
+    <div class="hud-panel">⭐ Round: <span id="roundDisplay">1</span></div>
+    <div class="hud-panel">🎱 Shots: <span id="shots" style="color: #ffaa00;">0</span></div>
+    <div class="hud-controls">
+        <button class="small" onclick="toggleSound()" id="soundBtn">🔊 Sound</button>
+        <button class="small" onclick="togglePause()">⏸ Pause</button>
+    </div>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<div id="roundClearOverlay" class="overlay">
+    <h2 style="color: #2ecc71; text-shadow: 0 0 25px rgba(46,204,113,0.6);">🎯 TARGET MATCHED!</h2>
+    <p style="font-size: 1.8rem; font-weight: bold; margin: 0;">Building Next Solvable Round...</p>
+</div>
+
+<div id="lose" class="overlay">
+    <h2 style="color: #e74c3c; text-shadow: 0 0 20px rgba(231,76,60,0.5);">Round Failed! ❌</h2>
+    <p id="loseReason" style="font-size: 1.5rem; max-width: 600px;">Out of ammo or calculation busted!</p>
+    <button onclick="restartLevel()">Try Again</button>
+    <button onclick="location.reload()" style="background:#555; box-shadow: 0 6px 0 #333;">Main Menu</button>
+</div>
+
+<div id="pause" class="overlay">
+    <h2>Paused</h2>
+    <button onclick="togglePause()">▶ Resume</button>
+    <button onclick="location.reload()" style="background:#555; box-shadow: 0 6px 0 #333;">Main Menu</button>
+</div>
+
+<script>
+// ==========================================
+// ARCHITECTURE ENGINE
+// ==========================================
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const bgm = document.getElementById("bgm");
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+let gameState = 'menu';
+let difficulty = 'easy';
+let maxShotsSetting = 10;
+let currentRound = 1;
+let shotsLeft = 10;
+let targetSum = 0;
+let currentSum = 0;
+let soundEnabled = true;
+
+const GRAVITY = 0.35;
+const GROUND_Y = canvas.height - 80;
+const FRICTION = 0.85;
+const BOUNCE = 0.5;
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(freq, type, duration, vol) {
+    if (!soundEnabled) return;
+    try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    } catch(e) {}
+}
+
+const sfx = {
+    pull: () => playSound(180, "triangle", 0.2, 0.1),
+    shoot: () => playSound(320, "sawtooth", 0.35, 0.25),
+    hitGood: () => playSound(650, "sine", 0.4, 0.4),
+    hitBust: () => { playSound(150, "sawtooth", 0.4, 0.6); playSound(90, "square", 0.6, 0.5); },
+    explode: () => { playSound(90, "square", 0.5, 0.7); playSound(60, "sawtooth", 0.7, 0.8); },
+    bounce: () => playSound(380, "sine", 0.08, 0.15)
+};
+
+// ==========================================
+// CORE CLASSES
+// ==========================================
+let ball, slingshot, entities = [], particles = [];
+
+class Slingshot {
+    constructor(x, y) {
+        this.x = x; this.y = y;
+        this.maxPull = 130;
+        this.isDragging = false;
+        this.dragX = x; this.dragY = y;
+    }
+
+    draw(ctx) {
+        if (this.isDragging || !ball.inAir) {
+            ctx.beginPath();
+            ctx.moveTo(this.x - 15, this.y - 20);
+            ctx.lineTo(this.dragX, this.dragY);
+            ctx.strokeStyle = "#4a2511"; ctx.lineWidth = 8; ctx.stroke();
+        }
+
+        ctx.fillStyle = "#6b3e1e";
+        ctx.fillRect(this.x - 8, this.y, 16, GROUND_Y - this.y);
+        
+        if (this.isDragging || !ball.inAir) {
+            ctx.beginPath();
+            ctx.moveTo(this.x + 20, this.y - 10);
+            ctx.lineTo(this.dragX, this.dragY);
+            ctx.strokeStyle = "#8b4513"; ctx.lineWidth = 6; ctx.stroke();
+        }
+
+        ctx.strokeStyle = "#6b3e1e"; ctx.lineCap = "round"; ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y + 20); ctx.lineTo(this.x - 20, this.y - 20);
+        ctx.moveTo(this.x, this.y + 20); ctx.lineTo(this.x + 25, this.y - 10);
+        ctx.stroke();
+    }
+
+    drawTrajectory(ctx) {
+        if (!this.isDragging) return;
+        let dx = this.x - this.dragX;
+        let dy = this.y - this.dragY;
+        let vx = dx * 0.22;
+        let vy = dy * 0.22;
+        
+        let px = this.dragX;
+        let py = this.dragY;
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+        for (let i = 0; i < 60; i++) {
+            px += vx;
+            py += vy;
+            vy += GRAVITY;
+            if (i % 2 === 0) {
+                ctx.beginPath();
+                ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+}
+
+class Ball {
+    constructor(x, y) {
+        this.x = x; this.y = y;
+        this.vx = 0; this.vy = 0;
+        this.r = 16;
+        this.inAir = false;
+        this.trail = [];
+    }
+
+    update() {
+        if (!this.inAir) return;
+
+        this.trail.push({x: this.x, y: this.y});
+        if (this.trail.length > 25) this.trail.shift();
+
+        this.vy += GRAVITY;
+        this.x += this.vx;
+        this.y += this.vy;
+
+        if (this.y + this.r > GROUND_Y) {
+            this.y = GROUND_Y - this.r;
+            this.vy *= -BOUNCE;
+            this.vx *= FRICTION;
+            if (Math.abs(this.vy) > 1.5) sfx.bounce();
+        }
+
+        if (this.x + this.r > canvas.width || this.x < 0) {
+            this.vx *= -BOUNCE;
+            this.x = this.x < 0 ? this.r : canvas.width - this.r;
+        }
+
+        if (Math.abs(this.vx) < 0.4 && Math.abs(this.vy) < 0.4 && this.y + this.r >= GROUND_Y - 2) {
+            this.inAir = false;
+            checkTurnEnd();
+        }
+    }
+
+    draw(ctx) {
+        if (!this.inAir && !slingshot.isDragging) {
+            this.x = slingshot.x; this.y = slingshot.y;
+        }
+
+        if (this.trail.length > 1 && this.inAir) {
+            ctx.beginPath();
+            ctx.moveTo(this.trail[0].x, this.trail[0].y);
+            for (let p of this.trail) ctx.lineTo(p.x, p.y);
+            ctx.strokeStyle = "rgba(255, 230, 100, 0.35)";
+            ctx.lineWidth = this.r * 1.1;
+            ctx.lineCap = "round"; ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.shadowBlur = 15; ctx.shadowColor = "#ffbb00";
+        ctx.beginPath();
+        ctx.arc(0, 0, this.r, 0, Math.PI*2);
+        ctx.fillStyle = "#ffaa00"; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = "#cc5500"; ctx.stroke();
+        ctx.restore();
+    }
+}
+
+class Entity {
+    constructor(x, y, w, h, type, val = 0) {
+        this.x = x; this.y = y;
+        this.w = w; this.h = h;
+        this.type = type;
+        this.val = val;
+        this.vx = 0; this.vy = 0;
+        this.alive = true;
+    }
+
+    update() {
+        if (!this.alive || this.type === 'platform') return;
+
+        this.vy += GRAVITY;
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vx *= 0.97;
+
+        if (this.y + this.h/2 > GROUND_Y) {
+            this.y = GROUND_Y - this.h/2;
+            this.vy = 0;
+            this.vx *= FRICTION;
+        }
+
+        entities.forEach(other => {
+            if (other === this || !other.alive) return;
+
+            let hw = this.w / 2 + other.w / 2;
+            let hh = this.h / 2 + other.h / 2;
+            let dx = this.x - other.x;
+            let dy = this.y - other.y;
+
+            if (Math.abs(dx) < hw && Math.abs(dy) < hh) {
+                let overlapX = hw - Math.abs(dx);
+                let overlapY = hh - Math.abs(dy);
+
+                if (overlapY < overlapX) {
+                    if (dy > 0) { 
+                        this.y += overlapY;
+                        if(this.vy < 0) this.vy = 0;
+                    } else { 
+                        this.y -= overlapY;
+                        this.vy = 0;
+                        this.vx *= FRICTION;
+                    }
+                } else {
+                    if (dx > 0) this.x += overlapX;
+                    else this.x -= overlapX;
+                    this.vx *= -0.2;
+                }
+            }
+        });
+    }
+
+    draw(ctx) {
+        if (!this.alive) return;
+
+        ctx.save();
+        ctx.translate(this.x, this.y);
+
+        if (this.type === 'block') {
+            ctx.fillStyle = "#e0a96d"; ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.strokeStyle = "#8c6239"; ctx.lineWidth = 3; ctx.strokeRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.fillStyle = "#201207"; ctx.font = "bold 22px Arial";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(this.val, 0, 0);
+
+        } else if (this.type === 'tnt') {
+            ctx.fillStyle = "#cc2424"; ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.strokeStyle = "#5e0f0f"; ctx.lineWidth = 3; ctx.strokeRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.fillStyle = "#fff"; ctx.font = "bold 14px Arial";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("TNT", 0, 0);
+
+        } else if (this.type === 'platform') {
+            ctx.fillStyle = "#5c6b73"; ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.strokeStyle = "#252e33"; ctx.lineWidth = 3; ctx.strokeRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.fillStyle = "#778891"; ctx.fillRect(-this.w/2 + 4, -this.h/2 + 4, this.w - 8, 4);
+        }
+        ctx.restore();
+    }
+}
+
+class Particle {
+    constructor(x, y, color) {
+        this.x = x; this.y = y;
+        this.vx = (Math.random() - 0.5) * 14;
+        this.vy = (Math.random() - 0.5) * 14 - 3;
+        this.life = 1.0; this.color = color;
+        this.size = Math.random() * 6 + 3;
+    }
+    update() { this.x += this.vx; this.y += this.vy; this.vy += GRAVITY * 0.4; this.life -= 0.03; }
+    draw(ctx) {
+        if (this.life <= 0) return;
+        ctx.save(); ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color; ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+    }
+}
+
+// ==========================================
+// MATHEMATICAL SOLVABILITY ENGINE
+// ==========================================
+
+function partitionTarget(target, k) {
+    let remainder = target - (2 * k); 
+    let parts = Array(k).fill(2);
+    
+    while (remainder > 0) {
+        let add = Math.floor(Math.random() * Math.min(remainder, 6)) + 1;
+        let idx = Math.floor(Math.random() * k);
+        parts[idx] += add;
+        remainder -= add;
+    }
+    return parts;
+}
+
+function generateSolvablePool() {
+    let target, solutionCount, decoyCount;
+
+    if (difficulty === 'easy') {
+        target = Math.floor(Math.random() * 9) + 10; 
+        solutionCount = 2;
+        decoyCount = 2;
+    } else if (difficulty === 'medium') {
+        target = Math.floor(Math.random() * 11) + 16; 
+        solutionCount = Math.random() > 0.5 ? 2 : 3;
+        decoyCount = 3;
+    } else {
+        target = Math.floor(Math.random() * 16) + 22; 
+        solutionCount = 3;
+        decoyCount = 4;
+    }
+
+    let solutionBlocks = partitionTarget(target, solutionCount);
+    let decoyBlocks = [];
+    for (let i = 0; i < decoyCount; i++) {
+        decoyBlocks.push(Math.floor(Math.random() * 10) + 3);
+    }
+
+    let finalPool = [...solutionBlocks, ...decoyBlocks].map(val => ({ type: 'block', val }));
+    
+    let tntCount = difficulty === 'easy' ? 1 : difficulty === 'medium' ? 1 : 2;
+    for (let i = 0; i < tntCount; i++) {
+        finalPool.push({ type: 'tnt', val: 0 });
+    }
+
+    finalPool.sort(() => Math.random() - 0.5);
+    return { target, pool: finalPool };
+}
+
+// ==========================================
+// PROCEDURAL LAYOUT DISPATCHER (HEIGHT MATRIX ADJ)
+// ==========================================
+
+function buildProceduralRound() {
+    entities = [];
+    particles = [];
+    currentSum = 0;
+
+    const cx = canvas.width;
+    const cy = GROUND_Y;
+
+    slingshot = new Slingshot(220, GROUND_Y - 140);
+    ball = new Ball(slingshot.x, slingshot.y);
+
+    let setup = generateSolvablePool();
+    targetSum = setup.target;
+    let blockPool = setup.pool;
+
+    if (difficulty === 'easy') {
+        // Platform elevated 2x higher: Formally placed at cy - 140 instead of cy - 10
+        entities.push(new Entity(cx - 240, cy - 140, 160, 20, 'platform'));
+        
+        let index = 0;
+        for(let i = 0; i < 2; i++) {
+            if(blockPool[index]) {
+                // Stacked on high platform (Platform top is at cy - 150. Block center at cy - 175)
+                entities.push(new Entity(cx - 240 + (i*55) - 25, cy - 175, 50, 50, blockPool[index].type, blockPool[index].val));
+                index++;
+            }
+        }
+        let groundX = cx - 360;
+        while(index < blockPool.length) {
+            entities.push(new Entity(groundX, cy - 25, 50, 50, blockPool[index].type, blockPool[index].val));
+            groundX += 55;
+            index++;
+        }
+
+    } else if (difficulty === 'medium') {
+        // Platforms heights doubled out of ground range
+        entities.push(new Entity(cx - 440, cy - 130, 40, 20, 'platform')); // Elevated small ledge
+        entities.push(new Entity(cx - 220, cy - 240, 140, 20, 'platform')); // Main sky structure platform
+
+        let index = 0;
+        // Place elements structural to the high floating platform (Top edge is cy - 250)
+        for (let i = 0; i < 2; i++) {
+            if (blockPool[index]) {
+                entities.push(new Entity(cx - 220 + (i*55) - 25, cy - 275, 50, 50, blockPool[index].type, blockPool[index].val));
+                index++;
+            }
+        }
+        let groundX = cx - 320;
+        while(index < blockPool.length) {
+            entities.push(new Entity(groundX, cy - 25, 50, 50, blockPool[index].type, blockPool[index].val));
+            groundX += 55;
+            index++;
+        }
+
+    } else if (difficulty === 'hard') {
+        // Redesigned: No tall wall! Features tactical medium floating platforms with aerial configurations.
+        let platLeftY = cy - 180;   // Medium height elevated deck
+        let platRightY = cy - 310;  // Double-height sky deck
+
+        entities.push(new Entity(cx - 400, platLeftY, 130, 20, 'platform'));
+        entities.push(new Entity(cx - 200, platRightY, 150, 20, 'platform'));
+
+        let index = 0;
+        
+        // Populate Left Platform (Medium Height Deck)
+        if (blockPool[index]) {
+            entities.push(new Entity(cx - 430, platLeftY - 35, 50, 50, blockPool[index].type, blockPool[index].val));
+            index++;
+        }
+        if (blockPool[index]) {
+            entities.push(new Entity(cx - 370, platLeftY - 35, 50, 50, blockPool[index].type, blockPool[index].val));
+            index++;
+        }
+
+        // Populate Right Platform (High Grid Deck)
+        if (blockPool[index]) {
+            entities.push(new Entity(cx - 230, platRightY - 35, 50, 50, blockPool[index].type, blockPool[index].val));
+            index++;
+        }
+        if (blockPool[index]) {
+            entities.push(new Entity(cx - 170, platRightY - 35, 50, 50, blockPool[index].type, blockPool[index].val));
+            index++;
+        }
+
+        // Distribute remaining targets on ground line base anchors
+        let groundX = cx - 450;
+        while(index < blockPool.length) {
+            entities.push(new Entity(groundX, cy - 25, 50, 50, blockPool[index].type, blockPool[index].val));
+            groundX += 60;
+            index++;
+        }
+    }
+
+    updateHUD();
+}
+
+// ==========================================
+// COLLISION AND DETONATION PHYSICS
+// ==========================================
+
+function createExplosion(x, y) {
+    sfx.explode();
+    for (let i = 0; i < 45; i++) {
+        particles.push(new Particle(x, y, i % 2 === 0 ? "#ff3300" : "#ffcc00"));
+    }
+
+    entities.forEach(e => {
+        if (!e.alive || e.type === 'platform') return;
+        let dx = e.x - x;
+        let dy = e.y - y;
+        let dist = Math.hypot(dx, dy);
+
+        if (dist <= 175) {
+            if (e.type === 'tnt') {
+                e.alive = false;
+                createExplosion(e.x, e.y); 
+            } else if (e.type === 'block') {
+                e.alive = false;
+                currentSum += e.val;
+                for (let i = 0; i < 15; i++) particles.push(new Particle(e.x, e.y, "#e0a96d"));
+            }
+        } else if (dist > 175 && dist < 320) {
+            let force = (320 - dist) / 9;
+            e.vx += (dx / dist) * force;
+            e.vy += (dy / dist) * force - 4;
+        }
+    });
+    updateHUD();
+}
+
+function checkCollisions() {
+    if (!ball.inAir) return;
+
+    for (let i = 0; i < entities.length; i++) {
+        let e = entities[i];
+        if (!e.alive) continue;
+
+        let hw = e.w / 2;
+        let hh = e.h / 2;
+
+        if (ball.x + ball.r > e.x - hw && ball.x - ball.r < e.x + hw &&
+            ball.y + ball.r > e.y - hh && ball.y - ball.r < e.y + hh) {
+
+            if (e.type === 'platform') {
+                let closestX = Math.max(e.x - hw, Math.min(ball.x, e.x + hw));
+                let closestY = Math.max(e.y - hh, Math.min(ball.y, e.y + hh));
+                let distX = ball.x - closestX;
+                let distY = ball.y - closestY;
+                
+                if (Math.abs(distX) > Math.abs(distY)) {
+                    ball.vx *= -BOUNCE;
+                    ball.x = distX > 0 ? e.x + hw + ball.r : e.x - hw - ball.r;
+                } else {
+                    ball.vy *= -BOUNCE;
+                    ball.y = distY > 0 ? e.y + hh + ball.r : e.y - hh - ball.r;
+                }
+                sfx.bounce();
+            } else {
+                // SINGLE IMPACT PROJECTILE OVERRIDE
+                if (e.type === 'tnt') {
+                    e.alive = false;
+                    createExplosion(e.x, e.y);
+                } else if (e.type === 'block') {
+                    e.alive = false;
+                    currentSum += e.val;
+                    for (let j = 0; j < 15; j++) particles.push(new Particle(e.x, e.y, "#dfcfbe"));
+                    sfx.hitGood();
+                }
+                
+                ball.inAir = false;
+                ball.trail = [];
+                updateHUD();
+                checkTurnEnd();
+                break; 
+            }
+        }
+    }
+}
+
+// ==========================================
+// INPUT CONTROLLER POINTER INTERFACES
+// ==========================================
+
+function getMousePos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+function pointerDown(e) {
+    if (gameState !== 'playing' || ball.inAir || shotsLeft <= 0) return;
+    const pos = getMousePos(e);
+    if (Math.hypot(pos.x - slingshot.x, pos.y - slingshot.y) < 90) {
+        slingshot.isDragging = true;
+        sfx.pull();
+    }
+}
+
+function pointerMove(e) {
+    if (!slingshot.isDragging) return;
+    const pos = getMousePos(e);
+    
+    let dx = pos.x - slingshot.x;
+    let dy = pos.y - slingshot.y;
+    let dist = Math.hypot(dx, dy);
+    
+    if (dist > slingshot.maxPull) {
+        dx = (dx / dist) * slingshot.maxPull;
+        dy = (dy / dist) * slingshot.maxPull;
+    }
+    
+    slingshot.dragX = slingshot.x + dx;
+    slingshot.dragY = slingshot.y + dy;
+    ball.x = slingshot.dragX;
+    ball.y = slingshot.dragY;
+}
+
+function pointerUp(e) {
+    if (!slingshot.isDragging) return;
+    slingshot.isDragging = false;
+    
+    let dx = slingshot.x - slingshot.dragX;
+    let dy = slingshot.y - slingshot.dragY;
+    let dist = Math.hypot(dx, dy);
+
+    if (dist > 15) {
+        ball.vx = dx * 0.22;
+        ball.vy = dy * 0.22;
+        ball.inAir = true;
+        ball.trail = [];
+        shotsLeft--;
+        updateHUD();
+        sfx.shoot();
+    } else {
+        ball.x = slingshot.x; ball.y = slingshot.y;
+    }
+}
+
+canvas.addEventListener("mousedown", pointerDown);
+canvas.addEventListener("mousemove", pointerMove);
+canvas.addEventListener("mouseup", pointerUp);
+canvas.addEventListener("touchstart", pointerDown, { passive: true });
+canvas.addEventListener("touchmove", pointerMove, { passive: true });
+canvas.addEventListener("touchend", pointerUp, { passive: true });
+
+// ==========================================
+// RENDER & LOOP PIPELINE
+// ==========================================
+
+function drawEnvironment() {
+    let grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, "#2c3e50"); grad.addColorStop(1, "#0f1b2e");
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.beginPath();
+    ctx.arc(300, 150, 40, 0, Math.PI*2); ctx.arc(340, 140, 55, 0, Math.PI*2); ctx.arc(380, 150, 40, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = "#34495e";
+    ctx.beginPath();
+    ctx.arc(200, GROUND_Y + 120, 300, Math.PI, 0); ctx.arc(800, GROUND_Y + 90, 400, Math.PI, 0);
+    ctx.fill();
+
+    ctx.fillStyle = "#3e2723"; ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+    ctx.fillStyle = "#27ae60"; ctx.fillRect(0, GROUND_Y, canvas.width, 18);
+}
+
+function update() {
+    if (gameState !== 'playing') return;
+
+    ball.update();
+    checkCollisions();
+    
+    entities.forEach(e => e.update());
+    particles.forEach(p => p.update());
+    particles = particles.filter(p => p.life > 0);
+
+    let blocksMoving = entities.some(e => e.alive && e.type !== 'platform' && (Math.abs(e.vx) > 0.3 || Math.abs(e.vy) > 0.3));
+    let activeBlocksCount = entities.filter(e => e.type === 'block' && e.alive).length;
+    
+    if (currentSum > targetSum || (activeBlocksCount === 0 && currentSum !== targetSum)) {
+        checkTurnEnd();
+    }
+
+    if (!ball.inAir && !blocksMoving) {
+        if (currentSum === targetSum || shotsLeft <= 0) {
+            checkTurnEnd();
+        }
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawEnvironment();
+    
+    if (gameState === 'playing' || gameState === 'paused' || gameState === 'transition') {
+        slingshot.drawTrajectory(ctx);
+        slingshot.draw(ctx);
+        entities.forEach(e => e.draw(ctx));
+        if (ball.inAir || slingshot.isDragging) {
+            ball.draw(ctx);
+        }
+        particles.forEach(p => p.draw(ctx));
+    }
+}
+
+function loop() {
+    update(); draw();
+    requestAnimationFrame(loop);
+}
+
+// ==========================================
+// STATE SYSTEM AND CORE GAME LOOPS
+// ==========================================
+
+function updateHUD() {
+    document.getElementById("target").innerText = targetSum;
+    document.getElementById("current").innerText = currentSum;
+    document.getElementById("roundDisplay").innerText = currentRound;
+    document.getElementById("shots").innerText = shotsLeft;
+}
+
+function checkTurnEnd() {
+    if (gameState !== 'playing') return;
+    
+    let activeBlocksCount = entities.filter(e => e.type === 'block' && e.alive).length;
+
+    if (currentSum === targetSum) {
+        gameState = 'transition';
+        document.getElementById("roundClearOverlay").style.display = "flex";
+        setTimeout(() => {
+            document.getElementById("roundClearOverlay").style.display = "none";
+            currentRound++;
+            startLevel();
+        }, 1500);
+
+    } else if (currentSum > targetSum) {
+        gameState = 'gameover';
+        sfx.hitBust();
+        setTimeout(() => {
+            document.getElementById("loseReason").innerText = `💥 Calculation Busted! Score reached ${currentSum}, exceeding the Target of ${targetSum}.`;
+            document.getElementById("lose").style.display = "flex";
+        }, 400);
+
+    } else if (activeBlocksCount === 0 && currentSum !== targetSum) {
+        gameState = 'gameover';
+        sfx.hitBust();
+        setTimeout(() => {
+            document.getElementById("loseReason").innerText = "🧨 Extinction Failure! TNT blew up every single block, making target criteria impossible to clear.";
+            document.getElementById("lose").style.display = "flex";
+        }, 400);
+
+    } else if (shotsLeft <= 0 && !ball.inAir) {
+        gameState = 'gameover';
+        sfx.hitBust();
+        setTimeout(() => {
+            document.getElementById("loseReason").innerText = "Out of shots! Ammo depleted before hitting the exact target sum.";
+            document.getElementById("lose").style.display = "flex";
+        }, 400);
+    }
+}
+
+function startGame(mode) {
+    difficulty = mode;
+    maxShotsSetting = (mode === 'easy') ? 10 : (mode === 'medium') ? 6 : 4;
+    
+    document.getElementById("menu").style.display = "none";
+    document.getElementById("hud").style.display = "flex";
+    
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    
+    // Custom BGM Play Hook
+    if (soundEnabled) {
+        bgm.play().catch(() => console.log("BGM playback waiting for user gesture interaction."));
+    }
+    
+    currentRound = 1;
+    startLevel();
+    loop();
+}
+
+function startLevel() {
+    gameState = 'playing';
+    shotsLeft = maxShotsSetting;
+    buildProceduralRound();
+    document.getElementById("lose").style.display = "none";
+}
+
+function restartLevel() {
+    startLevel();
+}
+
+function togglePause() {
+    if (gameState === 'playing') {
+        gameState = 'paused';
+        bgm.pause();
+        document.getElementById("pause").style.display = "flex";
+    } else if (gameState === 'paused') {
+        gameState = 'playing';
+        if (soundEnabled) bgm.play().catch(()=>{});
+        document.getElementById("pause").style.display = "none";
+    }
+}
+
+function toggleSound() {
+    soundEnabled = !soundEnabled;
+    bgm.muted = !soundEnabled;
+    document.getElementById("soundBtn").innerText = soundEnabled ? "🔊 Sound" : "🔇 Muted";
+}
+</script>
+</body>
+</html>
